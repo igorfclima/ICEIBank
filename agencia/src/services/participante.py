@@ -10,6 +10,7 @@ from services.saldo import saldo_disponivel
 
 TIMEOUT_S = 2
 INTERVALO_RESOLUCAO_S = 3
+ATRASO_INICIAL_S = 0.5
 
 
 def _autorizado(solicitante, conta):
@@ -113,9 +114,12 @@ class Participante:
                 if coord is None:
                     continue
                 try:
-                    resposta = requests.get(f"{coord['url']}/2pc/status/{p['txId']}", headers=cabecalhos_internos(), timeout=TIMEOUT_S)
-                    resposta.raise_for_status()
-                    decisao = resposta.json().get("decisao")
+                    if coord["id"] == estado["id_agencia"]:
+                        decisao = estado["coordenador"].status_de(p["txId"])["decisao"]
+                    else:
+                        resposta = requests.get(f"{coord['url']}/2pc/status/{p['txId']}", headers=cabecalhos_internos(), timeout=TIMEOUT_S)
+                        resposta.raise_for_status()
+                        decisao = resposta.json().get("decisao")
                 except (requests.RequestException, ValueError):
                     if p["txId"] not in self._avisou_bloqueio:
                         self._avisou_bloqueio.add(p["txId"])
@@ -132,11 +136,12 @@ class Participante:
 
     def iniciar_resolucao(self):
         def executar():
+            time.sleep(ATRASO_INICIAL_S)
             while True:
-                time.sleep(INTERVALO_RESOLUCAO_S)
                 try:
                     self.resolver_em_duvida()
                 except Exception as erro:
                     print(f"[2pc] erro ao resolver dúvidas: {erro}")
+                time.sleep(INTERVALO_RESOLUCAO_S)
 
         threading.Thread(target=executar, daemon=True).start()

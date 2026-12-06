@@ -275,6 +275,46 @@ Não. Os papéis são separados no código e a agência chama a si mesma por HTT
 
 Garante atomicidade: o débito e o crédito acontecem os dois ou nenhum dos dois. No Sprint 2 a agência debitava e depois publicava, então se o crédito falhasse, como numa conta inexistente, o dinheiro sumia. O custo é a latência de duas rodadas de mensagens e a disponibilidade, porque todos precisam estar no ar e, se o coordenador cai depois dos votos, o dinheiro reservado fica preso até ele voltar.
 
+## Parte D: Testes de falha
+
+Rodei as três agências direto no Python, sem Docker, e derrubei e subi os processos na mão no lugar do restart do compose. A soma dos saldos das contas 0, 1, 2 e 3 era 4000 antes de cada cenário e continuou 4000 depois de todos. Nenhuma reserva ficou presa no fim de nenhum cenário.
+
+**Cenário 1: participante fora do ar na fase 1**
+
+Parei a agência 1 e transferi 100 da conta 0 para a conta 1. Esperava ABORT por timeout. A agência 0 votou SIM e reservou, a agência 1 não respondeu, o coordenador registrou 2PC_VOTO_TIMEOUT e 2PC_DECISAO_ABORT, e a agência 0 registrou 2PC_ABORT_APLICADO. O cliente recebeu 422 com a mensagem de que a agência não respondeu a tempo, e a conta 0 ficou com saldo 1000 e reservado 0.
+
+**Cenário 2: participante cai depois de votar**
+
+Subi a agência 1 com o ponto participante-apos-votar e transferi 100 da conta 0 para a conta 1. Esperava que o coordenador contasse a falta de resposta como NAO e decidisse ABORT, e que a agência 1 descobrisse isso ao voltar. Foi isso que aconteceu. A agência 1 gravou 2PC_VOTO_SIM e caiu, o coordenador registrou 2PC_VOTO_TIMEOUT e 2PC_DECISAO_ABORT, e quando a agência 1 voltou ela registrou 2PC_RESOLVIDA_POR_CONSULTA com ABORT. Numa primeira rodada a decisão chegou antes pela reentrega do coordenador, sem consulta. Os dois caminhos existem e ganha o que chegar primeiro.
+
+**Cenário 3: coordenador cai antes de decidir**
+
+Subi a líder, a agência 2, com o ponto coordenador-antes-de-decidir. As agências 0 e 1 registraram 2PC_VOTO_SIM e a líder caiu. O cliente recebeu 503. Com a líder fora, a conta 0 ficou com saldo 1000, reservado 100 e disponível 900. Quando a líder voltou, registrou 2PC_ABORTO_PRESUMIDO, e as agências 0 e 1 registraram 2PC_RESOLVIDA_POR_CONSULTA com ABORT. Os saldos voltaram ao normal e a reserva foi liberada.
+
+**Cenário 4: coordenador cai depois de decidir**
+
+Subi a líder com o ponto coordenador-apos-decidir. A líder registrou 2PC_DECISAO_COMMIT e caiu antes de entregar. O cliente recebeu 503, mas quando a líder voltou as agências 0 e 1 registraram 2PC_RESOLVIDA_POR_CONSULTA com COMMIT e a transferência se completou, com 100 a menos na conta 0 e 100 a mais na conta 1. O cliente viu um erro e a transferência aconteceu mesmo assim.
+
+**Cenário 5: o bloqueio**
+
+Repeti o cenário 3 e não subi a líder. Depois de 8 segundos, as agências 0 e 1 registraram 2PC_BLOQUEADA_AGUARDANDO_COORDENADOR. A conta 0 ficou com saldo 900, reservado 100 e disponível 800. Um saque do saldo inteiro foi recusado, e um saque só do disponível foi aceito, e depois depositei o valor de volta. O roteiro espera 422 na recusa, mas a minha API responde 400 para saldo insuficiente desde o Sprint 1, então deixei assim. Quando subi a líder, ela registrou 2PC_ABORTO_PRESUMIDO, as duas agências consultaram, receberam ABORT e o bloqueio acabou.
+
+**1. Por que o participante ter votado SIM em disco não gera inconsistência no cenário 2?**
+
+Porque votar SIM é uma promessa e não uma decisão. Quem decide é só o coordenador, e ele contou a falta de resposta como NAO. Como o COMMIT exige todos os votos SIM, ninguém aplicou nada. Quem vence é o coordenador. O participante descobre porque recebe a decisão de novo ou porque pergunta o status do coordenador quando volta.
+
+**2. O bloqueio do cenário 5 é falha de segurança ou de disponibilidade?**
+
+É de disponibilidade. O dinheiro não foi criado nem perdido e os saldos continuam certos, só não anda enquanto o coordenador está fora. Segurança é nada de errado acontecer e disponibilidade é algo de bom acabar acontecendo. Aqui o protocolo continua seguro, mas perde a vivacidade, porque os participantes não conseguem progredir sozinhos.
+
+**3. Receber erro e a transferência acontecer depois é aceitável para um banco?**
+
+Não do jeito que está. O cliente pode achar que falhou e repetir, e aí a transferência acontece duas vezes. A API deveria devolver o txId logo no início ou aceitar uma chave de idempotência escolhida pelo cliente, e ter uma rota para consultar o resultado real de um txId, como o comprovante da Parte F. No meu código o 503 não traz txId, porque o coordenador caiu antes de responder.
+
+**4. Se a líder cair e o Bully eleger outra, quem resolve as transações em andamento?**
+
+Ninguém além da líder antiga. Os participantes guardam o id do coordenador e continuam perguntando só a ele, e a nova líder não sabe dessas transações. O código cobre a volta da líder antiga, que decide ABORT no que estava na fase 1 e reentrega o que já estava decidido. Mas se ela nunca voltar, o dinheiro fica preso para sempre. Faltaria replicar o registro de decisões entre as agências, ou deixar os participantes se consultarem entre si, ou usar um protocolo que tolere a queda do coordenador, como Paxos ou Raft.
+
 ## Funcionalidade adicional: endpoint de saúde
 
 Criei o GET /saude, público, que responde o status e o número da agência. O docker compose usa essa rota no healthcheck de cada agência, então o container só aparece como saudável depois que a API responde. Escolhi porque é simples e deixa o compose ps mostrar o estado real de cada agência.

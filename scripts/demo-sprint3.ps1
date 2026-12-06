@@ -1,6 +1,8 @@
-param(
+﻿param(
     [Parameter(Position = 0)][string]$Acao = 'ajuda',
-    [Parameter(Position = 1)][int]$Agencia = -1
+    [Parameter(Position = 1)][int]$Agencia = -1,
+    [Parameter(Position = 2)][string]$Terceiro = '',
+    [Parameter(Position = 3)][string]$Quarto = ''
 )
 
 $raiz = Split-Path $PSScriptRoot -Parent
@@ -68,6 +70,17 @@ switch ($Acao) {
         SubirAgencia $Agencia '$env:PERSISTENCIA = "0";'
         Write-Host "Agencia $Agencia subindo sem persistencia."
     }
+    'subir-com-falha' {
+        if ($Agencia -lt 0 -or -not $Terceiro) { Write-Host 'Use: .\demo-sprint3.ps1 subir-com-falha <agencia> <ponto>'; break }
+        SubirAgencia $Agencia "`$env:FALHA_2PC = '$Terceiro';"
+        Write-Host "Agencia $Agencia subindo com a falha '$Terceiro' (cai uma vez)."
+    }
+    'transferir' {
+        if ($Agencia -lt 0 -or -not $Quarto) { Write-Host 'Use: .\demo-sprint3.ps1 transferir <origem> <destino> <valor>'; break }
+        $adm = Cab 0 'admin' 'admin'
+        Write-Host (Get-Date -Format 'dd/MM/yyyy HH:mm:ss') -ForegroundColor Cyan
+        Chamar 'Post' "$(Url 0)/transferencias" $adm @{ idOrigem = $Agencia; idDestino = [int]$Terceiro; valor = [double]$Quarto } | ConvertTo-Json -Depth 5
+    }
     'parar' {
         if ($Agencia -lt 0) { Write-Host 'Use: .\demo-sprint3.ps1 parar <agencia>'; break }
         $p = PidDaPorta ($portaBase + $Agencia)
@@ -131,7 +144,7 @@ switch ($Acao) {
     'limpar' {
         foreach ($i in 0..2) { if (PidDaPorta ($portaBase + $i)) { Write-Host "Derrube as agencias antes (parar $i)." -ForegroundColor Yellow; return } }
         $dados = Join-Path $agenciaDir 'data'
-        Get-ChildItem $dados -File | Where-Object { $_.Extension -in '.jsonl', '.json', '.tmp', '.txt' } | Remove-Item -Force
+        Get-ChildItem $dados -File | Where-Object { $_.Extension -in '.jsonl', '.json', '.tmp', '.txt', '.consumida' } | Remove-Item -Force
         Write-Host 'Logs e estado das agencias apagados.'
     }
     default {
@@ -140,6 +153,8 @@ Uso: .\scripts\demo-sprint3.ps1 <acao> [agencia]
 
   subir [N]                    sobe as 3 agencias (ou so a N) em janelas novas
   subir-sem-persistencia N     sobe a agencia N sem persistencia
+  subir-com-falha N PONTO      sobe a agencia N que cai uma vez no ponto PONTO do 2PC
+  transferir ORIGEM DESTINO V  faz uma transferencia (2PC) como admin pela agencia 0
   contas                       cria as contas 0, 1 e 2 (precisa das agencias no ar)
   lideres                      mostra quem e o lider em cada agencia, com data e hora
   parar N                      derruba a agencia N
