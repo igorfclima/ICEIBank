@@ -315,6 +315,20 @@ Não do jeito que está. O cliente pode achar que falhou e repetir, e aí a tran
 
 Ninguém além da líder antiga. Os participantes guardam o id do coordenador e continuam perguntando só a ele, e a nova líder não sabe dessas transações. O código cobre a volta da líder antiga, que decide ABORT no que estava na fase 1 e reentrega o que já estava decidido. Mas se ela nunca voltar, o dinheiro fica preso para sempre. Faltaria replicar o registro de decisões entre as agências, ou deixar os participantes se consultarem entre si, ou usar um protocolo que tolere a queda do coordenador, como Paxos ou Raft.
 
+## Parte E: Observabilidade das transações
+
+Depois de uma transferência bem-sucedida, o script transacoes.py mostrou que cada agência só conhece o seu papel. A agência 0 mostrou um participante de DEBITO com estado COMMITADO, a agência 1 mostrou um participante de CREDITO com estado COMMITADO, e a agência 2, que era a líder, mostrou o coordenador com estado CONCLUIDA e decisão COMMIT. Os estados do participante são PREPARADO, COMMITADO e ABORTADO, e os do coordenador são PREPARANDO, DECIDIDA e CONCLUIDA.
+
+Durante o bloqueio, as agências 0 e 1 mostraram a transação nova com estado PREPARADO, que é o estado de quem votou SIM e está em dúvida. O coordenador não aparece, porque a agência 2 está fora do ar e o script mostra isso. Só depois de ela voltar é que o estado dele aparece, como DECIDIDA com ABORT e depois CONCLUIDA.
+
+**1. Nada ser removido é um problema num sistema real?**
+
+É. O arquivo de estado é regravado inteiro a cada mudança, então ele cresce e vai ficando mais lento e mais pesado na memória. Eu proporia apagar uma transação só depois de ela terminar e de um prazo de guarda, mantendo o histórico nos logs. O cuidado com o aborto presumido é não apagar um COMMIT antes de todos os participantes confirmarem. Se o coordenador esquecesse a transação, ele responderia ABORT para quem perguntasse, e um participante que já aplicou o COMMIT ficaria em desacordo. No meu código a transação só vira CONCLUIDA quando todos confirmam, e só essas poderiam ser apagadas.
+
+**2. Quando o relógio vetorial ajuda mais que o horário de parede?**
+
+Quando os horários são parecidos ou os relógios das máquinas não batem. No cenário 2, o horário mostra o voto SIM da agência 1 poucos milissegundos antes da decisão ABORT, e dá a impressão de que o coordenador decidiu depois de ver o voto. O vetor mostra que os dois eventos são concorrentes, porque o voto nunca chegou ao coordenador, e por isso ele decidiu por timeout. Fica claro quem sabia o quê em cada momento.
+
 ## Funcionalidade adicional: endpoint de saúde
 
 Criei o GET /saude, público, que responde o status e o número da agência. O docker compose usa essa rota no healthcheck de cada agência, então o container só aparece como saudável depois que a API responde. Escolhi porque é simples e deixa o compose ps mostrar o estado real de cada agência.

@@ -1,4 +1,4 @@
-﻿param(
+param(
     [Parameter(Position = 0)][string]$Acao = 'ajuda',
     [Parameter(Position = 1)][int]$Agencia = -1,
     [Parameter(Position = 2)][string]$Terceiro = '',
@@ -81,6 +81,10 @@ switch ($Acao) {
         Write-Host (Get-Date -Format 'dd/MM/yyyy HH:mm:ss') -ForegroundColor Cyan
         Chamar 'Post' "$(Url 0)/transferencias" $adm @{ idOrigem = $Agencia; idDestino = [int]$Terceiro; valor = [double]$Quarto } | ConvertTo-Json -Depth 5
     }
+    'transacoes' {
+        Push-Location $agenciaDir
+        try { python transacoes.py } finally { Pop-Location }
+    }
     'parar' {
         if ($Agencia -lt 0) { Write-Host 'Use: .\demo-sprint3.ps1 parar <agencia>'; break }
         $p = PidDaPorta ($portaBase + $Agencia)
@@ -157,6 +161,7 @@ Uso: .\scripts\demo-sprint3.ps1 <acao> [agencia]
   transferir ORIGEM DESTINO V  faz uma transferencia (2PC) como admin pela agencia 0
   contas                       cria as contas 0, 1 e 2 (precisa das agencias no ar)
   lideres                      mostra quem e o lider em cada agencia, com data e hora
+  transacoes                   mostra as transacoes 2PC que cada agencia conhece
   parar N                      derruba a agencia N
   conflito                     mostra o 409 de sincronizacao e depois o 200
   alterar-saldo                deposita 100 na conta 0 direto (para provocar conflito no app)
