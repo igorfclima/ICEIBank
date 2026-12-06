@@ -9,6 +9,7 @@ agencia/data/*.jsonl
 agencia/data/*.json
 agencia/data/*.tmp
 agencia/data/*.txt
+agencia/data/*.consumida
 
 .env
 

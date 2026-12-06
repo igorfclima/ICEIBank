@@ -239,6 +239,24 @@ Pode. Se a agência estava em [5,2,1] e reinicia em [0,0,0], o próximo evento d
 
 É um segredo só para todas as agências. Quem descobrir o token chama qualquer rota interna de qualquer agência, e uma agência comprometida pode fingir ser outra. O token também pode vazar em log ou na lista de variáveis do container, e trafega em HTTP sem criptografia. Mais robusto seria TLS mútuo, rede privada entre os containers e um token diferente por agência com rotação.
 
+## Parte B: O participante do 2PC
+
+**1. Por que gravar a promessa em disco antes de responder SIM?**
+
+Porque o SIM é uma promessa de que a agência vai conseguir aplicar a operação. Se ela respondesse primeiro e caísse antes de gravar, voltaria sem lembrar da promessa nem da reserva. O coordenador mandaria o COMMIT e a agência não saberia o que aplicar, ou o dinheiro reservado já teria sido gasto por outra operação.
+
+**2. O que significa ser idempotente e por que a rede obriga isso?**
+
+Significa que receber a mesma pergunta ou a mesma decisão duas vezes tem o mesmo efeito de receber uma vez só. A rede pode perder a resposta e o coordenador repete a mensagem, ou entregar a mesma mensagem duas vezes. Sem isso, um COMMIT repetido debitaria o valor duas vezes.
+
+**3. Por que o participante em dúvida não pode abortar sozinho?**
+
+Porque ele só sabe que prometeu. O coordenador pode ter decidido COMMIT e as outras agências já terem aplicado. Se ele abortasse sozinho, uma agência creditaria e a outra liberaria o débito, e o dinheiro seria criado do nada. Por isso ele fica perguntando ao coordenador até ter resposta.
+
+**4. Por que reservar na fase 1 em vez de debitar direto?**
+
+Porque o débito só vale se a transação inteira confirmar. Se debitasse logo e depois abortasse, seria preciso estornar. A reserva segura o dinheiro sem tirá-lo da conta. Sem ela, duas transferências ao mesmo tempo com saldo de 100 e valor de 80 votariam SIM as duas, e no COMMIT o saldo ficaria negativo. Com a reserva, a segunda vê só 20 disponíveis e vota NAO.
+
 ## Funcionalidade adicional: endpoint de saúde
 
 Criei o GET /saude, público, que responde o status e o número da agência. O docker compose usa essa rota no healthcheck de cada agência, então o container só aparece como saudável depois que a API responde. Escolhi porque é simples e deixa o compose ps mostrar o estado real de cada agência.
@@ -246,3 +264,5 @@ Criei o GET /saude, público, que responde o status e o número da agência. O d
 ## Decisões de projeto além do roteiro
 
 Mantive as portas 4063 a 4065 para o site e o app continuarem funcionando, e os containers usam essas mesmas portas. O RabbitMQ do Sprint 2 continua ligado e a URL dele vem do arquivo .env. O Bully passou a mandar o token interno nas eleições, e o GET /bully/lider continua público porque o app e o site consultam essa rota. As contas ganharam o campo reservado, e o saque e a transferência usam o saldo disponível.
+
+O participante guarda cada voto pela chave txId e tipo, porque numa transferência dentro da mesma agência ela participa duas vezes da mesma transação. Corrigi o Bully para rejeitar um líder anunciado com id menor que o da própria agência e disputar a liderança. A consulta ao coordenador sobre uma transação que ele não conhece responde ABORT, que é o aborto presumido.

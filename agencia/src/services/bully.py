@@ -82,6 +82,10 @@ class ServicoBully:
         threading.Thread(target=self.iniciar_eleicao, daemon=True).start()
 
     def receber_coordenador(self, lider_id, vetor_recebido):
+        if lider_id < self.id_agencia:
+            self._registrar("LIDER_MENOR_REJEITADO", {"liderId": lider_id, "agencia": self.id_agencia}, receber=vetor_recebido)
+            threading.Thread(target=self.iniciar_eleicao, daemon=True).start()
+            return
         self.lider = lider_id
         self.desde = time.time()
         self._registrar("LIDER_ANUNCIADO", {"liderId": lider_id, "agencia": self.id_agencia}, receber=vetor_recebido)
