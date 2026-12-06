@@ -12,6 +12,12 @@ TIMEOUT_S = 2
 INTERVALO_RESOLUCAO_S = 3
 
 
+def _autorizado(solicitante, conta):
+    if not solicitante:
+        return True
+    return solicitante.get("papel") == "operador" or conta.get("dono") == solicitante.get("usuario")
+
+
 class Participante:
     def __init__(self, estado):
         self.estado = estado
@@ -38,6 +44,8 @@ class Participante:
             motivo = None
             if not conta:
                 motivo = "Conta não encontrada nesta agência."
+            elif operacao["tipo"] == "DEBITO" and not _autorizado(corpo.get("solicitante"), conta):
+                motivo = "Sem permissão para esta conta."
             elif operacao["tipo"] == "DEBITO" and saldo_disponivel(conta) < operacao["valor"]:
                 motivo = "Saldo insuficiente."
 
@@ -90,7 +98,7 @@ class Participante:
                     if tipo == "DEBITO":
                         conta["reservado"] -= valor
                     p["estado"] = "ABORTADO"
-                estado["registro"].registrar(f"2PC_{decisao}_APLICADO", estado["relogio"].evento_local(), {"txId": tx_id, "tipo": tipo, "valor": valor})
+                estado["registro"].registrar(f"2PC_{decisao}_APLICADO", estado["relogio"].evento_local(), {"txId": tx_id, "idConta": p["operacao"]["idConta"], "tipo": tipo, "valor": valor})
             return {"ok": True, "vetorEnvio": estado["relogio"].ao_enviar()}
 
     def resolver_em_duvida(self):

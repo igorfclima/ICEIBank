@@ -324,6 +324,7 @@ String _rotuloEvento(EventoDto e) => switch (e.tipo) {
       'TRANSFERENCIA_DEBITO' => 'Transferência enviada',
       'TRANSFERENCIA_CREDITO' => 'Transferência recebida',
       'TRANSFERENCIA_CREDITO_REMOTO' => 'Crédito de outra agência',
+      '2PC_COMMIT_APLICADO' => e.detalhes['tipo'] == 'DEBITO' ? 'Transferência enviada' : 'Transferência recebida',
       'SINCRONIZACAO_OFFLINE' => 'Sincronização offline',
       _ => e.tipo,
     };
@@ -331,6 +332,7 @@ String _rotuloEvento(EventoDto e) => switch (e.tipo) {
 String _sinal(EventoDto e) => switch (e.tipo) {
       'DEPOSITO' || 'TRANSFERENCIA_CREDITO' || 'TRANSFERENCIA_CREDITO_REMOTO' => '+ ',
       'SAQUE' || 'TRANSFERENCIA_DEBITO' => '− ',
+      '2PC_COMMIT_APLICADO' => e.detalhes['tipo'] == 'DEBITO' ? '− ' : '+ ',
       'SINCRONIZACAO_OFFLINE' => e.detalhes['tipo'] == 'DEPOSITO' ? '+ ' : '− ',
       _ => '',
     };

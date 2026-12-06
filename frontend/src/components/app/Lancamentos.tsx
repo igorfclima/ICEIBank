@@ -28,6 +28,10 @@ function descrever(e: Evento): Descricao {
         sinal: e.detalhes.tipo === "DEPOSITO" ? 1 : -1,
         valor,
       };
+    case "2PC_COMMIT_APLICADO":
+      return e.detalhes.tipo === "DEBITO"
+        ? { rotulo: "Transferência enviada", sinal: -1, valor }
+        : { rotulo: "Transferência recebida", sinal: 1, valor };
     case "TRANSFERENCIA_PUBLICADA":
       return { rotulo: "Transferência publicada", sinal: 0, valor };
     case "TRANSFERENCIA_PENDENTE":

@@ -257,6 +257,24 @@ Porque ele só sabe que prometeu. O coordenador pode ter decidido COMMIT e as ou
 
 Porque o débito só vale se a transação inteira confirmar. Se debitasse logo e depois abortasse, seria preciso estornar. A reserva segura o dinheiro sem tirá-lo da conta. Sem ela, duas transferências ao mesmo tempo com saldo de 100 e valor de 80 votariam SIM as duas, e no COMMIT o saldo ficaria negativo. Com a reserva, a segunda vê só 20 disponíveis e vota NAO.
 
+## Parte C: O coordenador, a recuperação e a nova transferir
+
+**1. Por que gravar a decisão em disco antes de comunicá-la?**
+
+Porque a decisão é o ponto sem volta. Se o coordenador avisasse primeiro e caísse antes de gravar, alguns participantes já teriam aplicado o COMMIT e ele voltaria sem lembrar de nada. Pelo aborto presumido ele decidiria ABORT, e as agências ficariam em desacordo, com dinheiro criado ou perdido. Gravando antes, ao voltar ele sabe a decisão e só precisa entregá-la de novo.
+
+**2. Por que o aborto presumido é seguro na fase 1 e presumir COMMIT não seria?**
+
+Porque na fase 1 nenhuma decisão foi tomada. Ninguém recebeu COMMIT, então ninguém aplicou nada, e abortar só libera as reservas. Presumir COMMIT seria perigoso porque o coordenador perdeu os votos e não sabe se alguém votou NAO. Confirmar assim poderia creditar uma conta cujo débito nunca foi possível.
+
+**3. Ser coordenadora e participante da mesma transação causa problema?**
+
+Não. Os papéis são separados no código e a agência chama a si mesma por HTTP, como chamaria outra. O cuidado é não segurar a trava do estado enquanto espera uma resposta HTTP, senão a agência esperaria por ela mesma e travaria. O código só pega a trava para mudar o estado, e solta antes de chamar a rede.
+
+**4. O que o 2PC garante que o Sprint 2 não garantia, e quanto custa?**
+
+Garante atomicidade: o débito e o crédito acontecem os dois ou nenhum dos dois. No Sprint 2 a agência debitava e depois publicava, então se o crédito falhasse, como numa conta inexistente, o dinheiro sumia. O custo é a latência de duas rodadas de mensagens e a disponibilidade, porque todos precisam estar no ar e, se o coordenador cai depois dos votos, o dinheiro reservado fica preso até ele voltar.
+
 ## Funcionalidade adicional: endpoint de saúde
 
 Criei o GET /saude, público, que responde o status e o número da agência. O docker compose usa essa rota no healthcheck de cada agência, então o container só aparece como saudável depois que a API responde. Escolhi porque é simples e deixa o compose ps mostrar o estado real de cada agência.
@@ -266,3 +284,5 @@ Criei o GET /saude, público, que responde o status e o número da agência. O d
 Mantive as portas 4063 a 4065 para o site e o app continuarem funcionando, e os containers usam essas mesmas portas. O RabbitMQ do Sprint 2 continua ligado e a URL dele vem do arquivo .env. O Bully passou a mandar o token interno nas eleições, e o GET /bully/lider continua público porque o app e o site consultam essa rota. As contas ganharam o campo reservado, e o saque e a transferência usam o saldo disponível.
 
 O participante guarda cada voto pela chave txId e tipo, porque numa transferência dentro da mesma agência ela participa duas vezes da mesma transação. Corrigi o Bully para rejeitar um líder anunciado com id menor que o da própria agência e disputar a liderança. A consulta ao coordenador sobre uma transação que ele não conhece responde ABORT, que é o aborto presumido.
+
+A transferência antiga, que debitava e publicava no RabbitMQ, foi trocada pelo 2PC. O RabbitMQ continua só na auditoria. Quem faz a transferência pode ser qualquer agência, mas quem coordena é sempre a líder do Bully. A permissão da conta de origem vai junto no pedido e é conferida pela agência dessa conta, então um cliente não move conta de outra pessoa mesmo entrando por outra agência. A sincronização offline do app também passou a usar o 2PC. A resposta da transferência continua com os campos status e erro, e o histórico da conta passou a mostrar o evento de commit aplicado.

@@ -29,12 +29,7 @@ def decidir():
 
 
 def status(tx_id):
-    estado = _estado()
-    with estado["trava"]:
-        coordenacao = estado["coordenacoes"].get(tx_id)
-        if coordenacao is None:
-            return jsonify({"txId": tx_id, "decisao": "ABORT"})
-        return jsonify({"txId": tx_id, "decisao": coordenacao.get("decisao")})
+    return jsonify({"txId": tx_id, **_estado()["coordenador"].status_de(tx_id)})
 
 
 def listar_transacoes():

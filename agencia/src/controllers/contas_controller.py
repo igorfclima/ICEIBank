@@ -16,6 +16,7 @@ CAMPO_DA_CONTA = {
     "TRANSFERENCIA_PUBLICADA": "idOrigem",
     "TRANSFERENCIA_CREDITO": "idDestino",
     "TRANSFERENCIA_CREDITO_REMOTO": "idConta",
+    "2PC_COMMIT_APLICADO": "idConta",
     "CREDITO_REMOTO_FALHOU": "idConta",
     "CREDITO_REMOTO_DUPLICADO": "idConta",
 }
@@ -173,19 +174,29 @@ def sincronizar_operacao_pendente(id_conta):
                 "contaAtual": conta,
             }), 409
 
-        if tipo == "TRANSFERENCIA":
-            corpo, codigo = executar_transferencia(estado, id_conta, dados.get("idDestino"), valor)
-            if codigo >= 400:
-                return jsonify(corpo), codigo
+        if tipo != "TRANSFERENCIA":
+            if tipo == "SAQUE" and saldo_disponivel(conta) < valor:
+                return jsonify({"erro": "Saldo insuficiente."}), 400
+
+            ts = estado["relogio"].evento_local()
+            conta["saldo"] += valor if tipo == "DEPOSITO" else -valor
             estado["processadas"].add(id_operacao)
-            estado["registro"].registrar("SINCRONIZACAO_OFFLINE", estado["relogio"].evento_local(), {"id": id_conta, "tipo": tipo, "valor": valor, "idOperacao": id_operacao, "idDestino": dados.get("idDestino")})
-            return jsonify({**_com_vetor(estado, conta), "transferencia": corpo})
+            estado["registro"].registrar("SINCRONIZACAO_OFFLINE", ts, {"id": id_conta, "tipo": tipo, "valor": valor, "idOperacao": id_operacao, "novoSaldo": conta["saldo"]})
+            return jsonify(_com_vetor(estado, conta))
 
-        if tipo == "SAQUE" and saldo_disponivel(conta) < valor:
-            return jsonify({"erro": "Saldo insuficiente."}), 400
+        if id_operacao in estado["em_sincronizacao"]:
+            return jsonify({"erro": "Operação já em andamento."}), 400
+        estado["em_sincronizacao"].add(id_operacao)
 
-        ts = estado["relogio"].evento_local()
-        conta["saldo"] += valor if tipo == "DEPOSITO" else -valor
+    try:
+        corpo, codigo = executar_transferencia(estado, id_conta, dados.get("idDestino"), valor, {"usuario": g.usuario, "papel": g.papel})
+    finally:
+        with estado["trava"]:
+            estado["em_sincronizacao"].discard(id_operacao)
+    if codigo >= 400:
+        return jsonify(corpo), codigo
+
+    with estado["trava"]:
         estado["processadas"].add(id_operacao)
-        estado["registro"].registrar("SINCRONIZACAO_OFFLINE", ts, {"id": id_conta, "tipo": tipo, "valor": valor, "idOperacao": id_operacao, "novoSaldo": conta["saldo"]})
-        return jsonify(_com_vetor(estado, conta))
+        estado["registro"].registrar("SINCRONIZACAO_OFFLINE", estado["relogio"].evento_local(), {"id": id_conta, "tipo": tipo, "valor": valor, "idOperacao": id_operacao, "idDestino": dados.get("idDestino")})
+        return jsonify({**_com_vetor(estado, conta), "transferencia": corpo})

@@ -1,6 +1,5 @@
 import os
 import sys
-import threading
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
@@ -10,10 +9,10 @@ from flask import Flask
 from flask_cors import CORS
 
 import config
-from controllers.transferencias_controller import processar_credito_remoto, reenviar_pendentes
 from routes import router
 from services import mensageria
 from services.bully import ServicoBully
+from services.coordenador import Coordenador
 from services.event_log import RegistroEventos
 from services.participante import Participante
 from services.persistencia import TravaPersistente
@@ -44,27 +43,27 @@ estado = {
     "registro": RegistroEventos(f"agencia-{id_agencia}", ao_registrar=mensageria.publicar_evento),
     "contas": {},
     "processadas": set(),
-    "pendentes": {},
     "coordenacoes": {},
     "participacoes": {},
-    "em_envio": set(),
+    "em_sincronizacao": set(),
     "historico_desde": "" if persistencia else datetime.now(timezone.utc).isoformat(),
 }
 estado["trava"] = TravaPersistente(estado, os.path.join(config.DATA_DIR, f"estado-agencia-{id_agencia}.json"), persistencia)
 estado["trava"].carregar()
 estado["participante"] = Participante(estado)
+estado["coordenador"] = Coordenador(estado)
+estado["coordenador"].recuperar()
 estado["bully"] = ServicoBully(id_agencia, estado["relogio"], estado["registro"], estado["trava"])
 app.config["ESTADO"] = estado
 app.register_blueprint(router)
 
 if __name__ == "__main__":
     porta = urlparse(agencia_config["url"]).port
-    mensageria.assinar(id_agencia, lambda mensagem: processar_credito_remoto(estado, mensagem))
     mensageria.iniciar_publicador_eventos(
         estado["registro"].listar(),
         os.path.join(config.DATA_DIR, f"auditoria-cursor-agencia-{id_agencia}.txt"),
     )
-    threading.Thread(target=reenviar_pendentes, args=(estado,), daemon=True).start()
+    estado["coordenador"].iniciar_reentrega()
     estado["participante"].iniciar_resolucao()
     estado["bully"].iniciar()
     situacao = "ligada" if persistencia else "desligada"

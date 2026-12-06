@@ -25,6 +25,7 @@ router.add_url_rule("/bully/coordenador", view_func=requer_token_interno(bully_c
 router.add_url_rule("/bully/lider", view_func=bully_controller.lider, methods=["GET"])
 router.add_url_rule("/bully/eleicao/forcar", view_func=requer_autenticacao(bully_controller.forcar_eleicao), methods=["POST"])
 
+router.add_url_rule("/2pc/coordenar", view_func=requer_token_interno(transferencias_controller.coordenar_requisicao), methods=["POST"])
 router.add_url_rule("/2pc/preparar", view_func=requer_token_interno(protocolo_controller.preparar), methods=["POST"])
 router.add_url_rule("/2pc/decidir", view_func=requer_token_interno(protocolo_controller.decidir), methods=["POST"])
 router.add_url_rule("/2pc/status/<tx_id>", view_func=requer_token_interno(protocolo_controller.status), methods=["GET"])
