@@ -4,6 +4,7 @@ import config
 from controllers.transferencias_controller import executar_transferencia
 from services.auth import pode_acessar
 from services.comparar_vetores import comparar_vetores
+from services.saldo import saldo_disponivel
 
 CAMPO_DA_CONTA = {
     "CRIAR_CONTA": "id",
@@ -25,7 +26,7 @@ def _negado():
 
 
 def _com_vetor(estado, conta):
-    return {**conta, "vetorAtual": estado["relogio"].obter_vetor_atual()}
+    return {**conta, "reservado": conta.get("reservado", 0), "disponivel": saldo_disponivel(conta), "vetorAtual": estado["relogio"].obter_vetor_atual()}
 
 
 def _valor(req):
@@ -55,7 +56,7 @@ def criar_conta():
         if id_conta in contas:
             return jsonify({"erro": "Conta já existe."}), 409
         ts = estado["relogio"].evento_local()
-        contas[id_conta] = {"id": id_conta, "nomeAluno": nome_aluno, "saldo": saldo_inicial or 0, "dono": dono}
+        contas[id_conta] = {"id": id_conta, "nomeAluno": nome_aluno, "saldo": saldo_inicial or 0, "reservado": 0, "dono": dono}
         estado["registro"].registrar("CRIAR_CONTA", ts, {"id": id_conta, "nomeAluno": nome_aluno, "saldoInicial": saldo_inicial, "dono": dono})
         return jsonify(contas[id_conta]), 201
 
@@ -100,7 +101,7 @@ def sacar(id_conta):
             return _negado()
         if not isinstance(valor, (int, float)) or valor <= 0:
             return jsonify({"erro": "Valor inválido."}), 400
-        if conta["saldo"] < valor:
+        if saldo_disponivel(conta) < valor:
             return jsonify({"erro": "Saldo insuficiente."}), 400
         ts = estado["relogio"].evento_local()
         conta["saldo"] -= valor
@@ -180,7 +181,7 @@ def sincronizar_operacao_pendente(id_conta):
             estado["registro"].registrar("SINCRONIZACAO_OFFLINE", estado["relogio"].evento_local(), {"id": id_conta, "tipo": tipo, "valor": valor, "idOperacao": id_operacao, "idDestino": dados.get("idDestino")})
             return jsonify({**_com_vetor(estado, conta), "transferencia": corpo})
 
-        if tipo == "SAQUE" and conta["saldo"] < valor:
+        if tipo == "SAQUE" and saldo_disponivel(conta) < valor:
             return jsonify({"erro": "Saldo insuficiente."}), 400
 
         ts = estado["relogio"].evento_local()

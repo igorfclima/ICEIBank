@@ -6,6 +6,7 @@ import requests
 
 import config
 from services import mensageria
+from services.autenticacao_interna import cabecalhos_internos
 
 TIMEOUT_S = int(os.environ.get("BULLY_TIMEOUT_MS", "1000")) / 1000
 HEARTBEAT_S = int(os.environ.get("HEARTBEAT_MS", "3000")) / 1000
@@ -38,7 +39,7 @@ class ServicoBully:
 
     def _post(self, agencia, caminho, corpo):
         envelope = mensageria.envelope_assinado(corpo)
-        return requests.post(f"{agencia['url']}{caminho}", json=envelope, timeout=TIMEOUT_S)
+        return requests.post(f"{agencia['url']}{caminho}", json=envelope, headers=cabecalhos_internos(), timeout=TIMEOUT_S)
 
     def _maiores(self):
         return [a for a in config.AGENCIAS if a["id"] > self.id_agencia]

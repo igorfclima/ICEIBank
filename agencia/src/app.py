@@ -14,7 +14,7 @@ from controllers.transferencias_controller import processar_credito_remoto, reen
 from routes import router
 from services import mensageria
 from services.bully import ServicoBully
-from services.event_log import DATA_DIR, RegistroEventos
+from services.event_log import RegistroEventos
 from services.persistencia import TravaPersistente
 from services.vector_clock import RelogioVetorial
 
@@ -23,6 +23,10 @@ agencia_config = next((a for a in config.AGENCIAS if a["id"] == id_agencia), Non
 
 if not agencia_config:
     print(f"Agência {id_agencia} não configurada em config.py")
+    sys.exit(1)
+
+if not config.TOKEN_INTERNO:
+    print("Defina TOKEN_INTERNO (segredo compartilhado entre as agências).")
     sys.exit(1)
 
 if not mensageria.url_configurada():
@@ -40,10 +44,12 @@ estado = {
     "contas": {},
     "processadas": set(),
     "pendentes": {},
+    "coordenacoes": {},
+    "participacoes": {},
     "em_envio": set(),
     "historico_desde": "" if persistencia else datetime.now(timezone.utc).isoformat(),
 }
-estado["trava"] = TravaPersistente(estado, os.path.join(DATA_DIR, f"estado-agencia-{id_agencia}.json"), persistencia)
+estado["trava"] = TravaPersistente(estado, os.path.join(config.DATA_DIR, f"estado-agencia-{id_agencia}.json"), persistencia)
 estado["trava"].carregar()
 estado["bully"] = ServicoBully(id_agencia, estado["relogio"], estado["registro"], estado["trava"])
 app.config["ESTADO"] = estado
@@ -54,10 +60,10 @@ if __name__ == "__main__":
     mensageria.assinar(id_agencia, lambda mensagem: processar_credito_remoto(estado, mensagem))
     mensageria.iniciar_publicador_eventos(
         estado["registro"].listar(),
-        os.path.join(DATA_DIR, f"auditoria-cursor-agencia-{id_agencia}.txt"),
+        os.path.join(config.DATA_DIR, f"auditoria-cursor-agencia-{id_agencia}.txt"),
     )
     threading.Thread(target=reenviar_pendentes, args=(estado,), daemon=True).start()
     estado["bully"].iniciar()
     situacao = "ligada" if persistencia else "desligada"
     print(f"[Agência {id_agencia}] persistência {situacao}, ouvindo na porta {porta}")
-    app.run(port=porta)
+    app.run(host=os.environ.get("HOST", "127.0.0.1"), port=porta)

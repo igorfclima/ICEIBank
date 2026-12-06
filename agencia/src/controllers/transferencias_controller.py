@@ -6,6 +6,7 @@ from flask import current_app, jsonify, request
 import config
 from services import mensageria
 from services.auth import pode_acessar
+from services.saldo import saldo_disponivel
 
 
 def transferir():
@@ -27,7 +28,7 @@ def executar_transferencia(estado, id_origem, id_destino, valor):
             return {"erro": "Sem permissão para esta conta."}, 403
         if not isinstance(valor, (int, float)) or valor <= 0:
             return {"erro": "Valor inválido."}, 400
-        if conta_origem["saldo"] < valor:
+        if saldo_disponivel(conta_origem) < valor:
             return {"erro": "Saldo insuficiente."}, 400
 
         agencia_destino = config.agencia_responsavel(id_destino)

@@ -1,0 +1,41 @@
+services:
+  agencia-0:
+    build: ./agencia
+    environment: &comum
+      AGENCIA_ID: "0"
+      TOKEN_INTERNO: ${TOKEN_INTERNO:?defina TOKEN_INTERNO no arquivo .env}
+      RABBITMQ_URL: ${RABBITMQ_URL:?defina RABBITMQ_URL no arquivo .env}
+      PORTA_BASE: "4063"
+      AGENCIAS_HOSTS: agencia-0,agencia-1,agencia-2
+    ports: ["4063:4063"]
+    volumes: ["dados-0:/dados"]
+    restart: on-failure
+    healthcheck: &saude
+      test: ["CMD", "python", "-c", "import urllib.request,os; urllib.request.urlopen('http://localhost:' + str(int(os.environ['PORTA_BASE']) + int(os.environ['AGENCIA_ID'])) + '/saude', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+  agencia-1:
+    build: ./agencia
+    environment:
+      <<: *comum
+      AGENCIA_ID: "1"
+    ports: ["4064:4064"]
+    volumes: ["dados-1:/dados"]
+    restart: on-failure
+    healthcheck: *saude
+  agencia-2:
+    build: ./agencia
+    environment:
+      <<: *comum
+      AGENCIA_ID: "2"
+    ports: ["4065:4065"]
+    volumes: ["dados-2:/dados"]
+    restart: on-failure
+    healthcheck: *saude
+
+volumes:
+  dados-0:
+  dados-1:
+  dados-2:

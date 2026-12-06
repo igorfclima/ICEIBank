@@ -217,3 +217,32 @@ O app e o web mostram quais agências estão respondendo, com Ativa, Líder ou F
 ## Decisões de projeto além do roteiro
 
 Cada operação do app tem um idOperacao, então se a resposta se perder e o app mandar de novo, a agência não aplica duas vezes. Depois que uma operação sincroniza, as próximas da fila pegam o vetor novo, porque um teste meu mostrou que sem isso a segunda dava conflito sozinha. O app manda cada operação para a agência dona da conta, calculada por id módulo 3. A agência de entrada só serve para o login e para a cor do tema.
+
+
+# Sprint 4
+
+## Parte A: Persistência, containers e rotas internas protegidas
+
+**1. Por que gravar em um arquivo temporário e depois renomear?**
+
+Porque se a agência cair no meio de uma escrita direta, o arquivo definitivo fica pela metade, com o JSON quebrado, e ela não consegue ler o estado quando voltar. Com o temporário, o arquivo definitivo é sempre o antigo inteiro ou o novo inteiro, porque o renomear é atômico. O fsync garante que os dados já estão no disco antes da troca.
+
+**2. O que acontece se o volume for removido e os containers recriados?**
+
+As contas somem, porque o disco do container desaparece junto com ele. Num 2PC o participante esqueceria a promessa do voto SIM e a reserva do dinheiro. Quando o coordenador mandasse a decisão, ele não saberia o que aplicar, e a transferência ficaria debitada de um lado e não creditada do outro.
+
+**3. A falta de persistência do relógio vetorial pode violar a causalidade?**
+
+Pode. Se a agência estava em [5,2,1] e reinicia em [0,0,0], o próximo evento dela sai com um vetor menor que os anteriores e a linha do tempo causal o coloca antes ou como concorrente, na ordem errada. A correção simples é gravar o vetor junto com o estado. No meu projeto isso já é feito desde o Sprint 3, então o vetor volta do arquivo. O risco que sobra é uma queda entre incrementar o vetor e gravar o arquivo.
+
+**4. Quais os limites do token interno?**
+
+É um segredo só para todas as agências. Quem descobrir o token chama qualquer rota interna de qualquer agência, e uma agência comprometida pode fingir ser outra. O token também pode vazar em log ou na lista de variáveis do container, e trafega em HTTP sem criptografia. Mais robusto seria TLS mútuo, rede privada entre os containers e um token diferente por agência com rotação.
+
+## Funcionalidade adicional: endpoint de saúde
+
+Criei o GET /saude, público, que responde o status e o número da agência. O docker compose usa essa rota no healthcheck de cada agência, então o container só aparece como saudável depois que a API responde. Escolhi porque é simples e deixa o compose ps mostrar o estado real de cada agência.
+
+## Decisões de projeto além do roteiro
+
+Mantive as portas 4063 a 4065 para o site e o app continuarem funcionando, e os containers usam essas mesmas portas. O RabbitMQ do Sprint 2 continua ligado e a URL dele vem do arquivo .env. O Bully passou a mandar o token interno nas eleições, e o GET /bully/lider continua público porque o app e o site consultam essa rota. As contas ganharam o campo reservado, e o saque e a transferência usam o saldo disponível.

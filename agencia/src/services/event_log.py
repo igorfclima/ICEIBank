@@ -3,7 +3,9 @@ import os
 import uuid
 from datetime import datetime, timezone
 
-DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "data")
+import config
+
+DATA_DIR = config.DATA_DIR
 
 
 class RegistroEventos:

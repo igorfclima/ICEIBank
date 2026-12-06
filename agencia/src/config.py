@@ -3,12 +3,17 @@ import os
 OFFSET = int(os.environ.get("OFFSET", "63"))
 
 NUMERO_AGENCIAS = 3
-PORTA_BASE = 4000 + OFFSET
+PORTA_BASE = int(os.environ.get("PORTA_BASE", str(4000 + OFFSET)))
+
+HOSTS = os.environ.get("AGENCIAS_HOSTS", "localhost,localhost,localhost").split(",")
+
+DATA_DIR = os.environ.get("DATA_DIR") or os.path.join(os.path.dirname(__file__), "..", "data")
+
+TOKEN_INTERNO = os.environ.get("TOKEN_INTERNO", "")
 
 AGENCIAS = [
-    {"id": 0, "url": f"http://localhost:{PORTA_BASE}"},
-    {"id": 1, "url": f"http://localhost:{PORTA_BASE + 1}"},
-    {"id": 2, "url": f"http://localhost:{PORTA_BASE + 2}"},
+    {"id": i, "url": os.environ.get(f"AGENCIA_URL_{i}") or f"http://{HOSTS[i]}:{PORTA_BASE + i}"}
+    for i in range(NUMERO_AGENCIAS)
 ]
 
 JWT_SECRET = os.environ.get("JWT_SECRET", "iceibank-segredo-de-assinatura-jwt-2026")

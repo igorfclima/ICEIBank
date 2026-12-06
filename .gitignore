@@ -15,3 +15,6 @@ agencia/data/*.txt
 # Sistema
 Thumbs.db
 desktop.ini
+
+# Nuvem local
+serverless/build/

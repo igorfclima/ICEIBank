@@ -14,6 +14,12 @@ if (-not $env:RABBITMQ_URL -and (Test-Path $arquivoEnv)) {
         if ($_ -match '^\s*RABBITMQ_URL\s*=\s*(.+?)\s*$') { $env:RABBITMQ_URL = $Matches[1].Trim('"', "'", '<', '>') }
     }
 }
+if (-not $env:TOKEN_INTERNO -and (Test-Path $arquivoEnv)) {
+    Get-Content $arquivoEnv | ForEach-Object {
+        if ($_ -match '^\s*TOKEN_INTERNO\s*=\s*(.+?)\s*$') { $env:TOKEN_INTERNO = $Matches[1].Trim('"', "'") }
+    }
+}
+if (-not $env:TOKEN_INTERNO) { $env:TOKEN_INTERNO = 'token-interno-local' }
 
 function Url($i) { "http://127.0.0.1:$($portaBase + $i)" }
 
@@ -41,7 +47,7 @@ function PidDaPorta($porta) {
 
 function SubirAgencia($i, $extra) {
     $url = if ($env:RABBITMQ_URL) { $env:RABBITMQ_URL.Trim('<', '>') } else { 'amqp://x:x@127.0.0.1:1/' }
-    $cmd = "`$host.UI.RawUI.WindowTitle = 'Agencia $i'; Set-Location '$agenciaDir'; `$env:AGENCIA_ID = $i; `$env:RABBITMQ_URL = '$url'; $extra python src/app.py"
+    $cmd = "`$host.UI.RawUI.WindowTitle = 'Agencia $i'; Set-Location '$agenciaDir'; `$env:AGENCIA_ID = $i; `$env:RABBITMQ_URL = '$url'; `$env:TOKEN_INTERNO = '$($env:TOKEN_INTERNO)'; $extra python src/app.py"
     Start-Process powershell -ArgumentList '-NoExit', '-Command', $cmd | Out-Null
 }
 

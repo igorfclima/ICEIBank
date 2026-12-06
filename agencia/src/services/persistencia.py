@@ -32,6 +32,8 @@ class TravaPersistente:
             "contas": {str(i): c for i, c in e["contas"].items()},
             "processadas": sorted(e["processadas"]),
             "pendentes": e["pendentes"],
+            "coordenacoes": e["coordenacoes"],
+            "participacoes": e["participacoes"],
             "vetor": list(e["relogio"].vetor),
         })
 
@@ -62,6 +64,8 @@ class TravaPersistente:
         e["contas"].update({int(i): c for i, c in dados["contas"].items()})
         e["processadas"].update(dados["processadas"])
         e["pendentes"].update(dados["pendentes"])
+        e["coordenacoes"].update(dados.get("coordenacoes", {}))
+        e["participacoes"].update(dados.get("participacoes", {}))
         if len(dados["vetor"]) == len(e["relogio"].vetor):
             e["relogio"].vetor[:] = dados["vetor"]
         self._ultimo = self._instantaneo()
