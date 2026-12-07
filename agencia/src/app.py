@@ -14,6 +14,7 @@ from services import mensageria
 from services.bully import ServicoBully
 from services.coordenador import Coordenador
 from services.event_log import RegistroEventos
+from services.eventos_nuvem import EventosNuvem
 from services.participante import Participante
 from services.persistencia import TravaPersistente
 from services.vector_clock import RelogioVetorial
@@ -50,6 +51,7 @@ estado = {
 }
 estado["trava"] = TravaPersistente(estado, os.path.join(config.DATA_DIR, f"estado-agencia-{id_agencia}.json"), persistencia)
 estado["trava"].carregar()
+estado["nuvem"] = EventosNuvem(estado)
 estado["participante"] = Participante(estado)
 estado["coordenador"] = Coordenador(estado)
 estado["coordenador"].recuperar()

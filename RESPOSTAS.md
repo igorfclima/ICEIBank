@@ -329,6 +329,30 @@ Durante o bloqueio, as agências 0 e 1 mostraram a transação nova com estado P
 
 Quando os horários são parecidos ou os relógios das máquinas não batem. No cenário 2, o horário mostra o voto SIM da agência 1 poucos milissegundos antes da decisão ABORT, e dá a impressão de que o coordenador decidiu depois de ver o voto. O vetor mostra que os dois eventos são concorrentes, porque o voto nunca chegou ao coordenador, e por isso ele decidiu por timeout. Fica claro quem sabia o quê em cada momento.
 
+## Parte F: Nuvem local com LocalStack
+
+A coordenadora publica o resultado de cada transferência em um tópico SNS logo depois de gravar a decisão, fora do caminho crítico e com timeout de 2 segundos. O SNS manda para uma fila SQS, e uma Lambda gera o comprovante no S3 e o índice no DynamoDB. Uma segunda Lambda, ligada a um API Gateway, devolve o comprovante pelo txId e responde 404 quando ele não existe. Se o LocalStack estiver fora do ar, a transferência conclui do mesmo jeito e a coordenadora registra NUVEM_PUBLICACAO_FALHOU. Depois que a nuvem volta, o comprovante daquela transferência não existe, porque a agência publica o evento uma única vez e a recuperação não publica de novo.
+
+**1. Onde a Lambda gerar-comprovante é idempotente e quando a mesma mensagem chega duas vezes?**
+
+Na gravação do índice. O PutItem do DynamoDB só grava se o txId ainda não existe, e se o DynamoDB responde que a condição falhou a função ignora e segue em frente. O comprovante no S3 usa sempre a mesma chave, comprovantes e o txId, então gravar de novo só sobrescreve o mesmo arquivo. A mesma mensagem chega duas vezes, por exemplo, quando a Lambda grava tudo mas demora mais que o tempo de visibilidade da fila ou cai antes de confirmar. A mensagem volta para a fila e é entregue de novo.
+
+**2. Por que usar batchItemFailures em vez de lançar uma exceção?**
+
+Porque com a exceção o lote inteiro volta para a fila. As mensagens que deram certo seriam processadas de novo, e uma mensagem defeituosa faria as boas repetirem sem parar. Com batchItemFailures só a mensagem que falhou volta, e as outras saem da fila.
+
+**3. Perder o comprovante se a coordenadora cair entre decidir e publicar é aceitável?**
+
+Para um comprovante que é só uma cortesia talvez, mas para um banco não. O padrão outbox resolve. Ao gravar a decisão, a coordenadora grava no mesmo arquivo atômico também o evento marcado como não publicado. Um laço publica os eventos pendentes e marca cada um como publicado quando o SNS confirma. Se ela cair, ao voltar republica o que ficou pendente, e a Lambda idempotente aguenta a repetição. Como decisão e evento são gravados juntos, ou existem os dois ou nenhum.
+
+**4. Containers ou serverless para o ICEIBank, e por que o 2PC seria má ideia numa função?**
+
+O container fica sempre ligado, guarda estado em disco, responde rápido e sem partida a frio, mas custa mesmo parado e a escala é manual. A função serverless escala sozinha, inclusive até zero, e só cobra pela execução, mas tem partida a frio, não guarda estado entre execuções e tem tempo máximo. O 2PC seria má ideia numa função porque o coordenador precisa de estado durável, de ficar esperando respostas e de reentregar decisões de tempos em tempos. A função é passageira, pode ser encerrada no meio e pode rodar duas vezes ao mesmo tempo, então não há um coordenador único e confiável.
+
+**5. Em que a AWS real pode se comportar diferente do LocalStack?**
+
+Nas permissões. O LocalStack por padrão não confere as políticas do IAM, então uma Lambda sem permissão para o S3 ou para o DynamoDB funciona no emulador e leva acesso negado na AWS. Também podem aparecer limites de tamanho, de tempo e de concorrência, a latência real e a partida a frio, e os custos por requisição.
+
 ## Funcionalidade adicional: endpoint de saúde
 
 Criei o GET /saude, público, que responde o status e o número da agência. O docker compose usa essa rota no healthcheck de cada agência, então o container só aparece como saudável depois que a API responde. Escolhi porque é simples e deixa o compose ps mostrar o estado real de cada agência.
@@ -340,3 +364,5 @@ Mantive as portas 4063 a 4065 para o site e o app continuarem funcionando, e os 
 O participante guarda cada voto pela chave txId e tipo, porque numa transferência dentro da mesma agência ela participa duas vezes da mesma transação. Corrigi o Bully para rejeitar um líder anunciado com id menor que o da própria agência e disputar a liderança. A consulta ao coordenador sobre uma transação que ele não conhece responde ABORT, que é o aborto presumido.
 
 A transferência antiga, que debitava e publicava no RabbitMQ, foi trocada pelo 2PC. O RabbitMQ continua só na auditoria. Quem faz a transferência pode ser qualquer agência, mas quem coordena é sempre a líder do Bully. A permissão da conta de origem vai junto no pedido e é conferida pela agência dessa conta, então um cliente não move conta de outra pessoa mesmo entrando por outra agência. A sincronização offline do app também passou a usar o 2PC. A resposta da transferência continua com os campos status e erro, e o histórico da conta passou a mostrar o evento de commit aplicado.
+
+As funções Lambda foram escritas em Python, como o resto do projeto, e a API do comprovante usa o API Gateway REST do LocalStack com integração proxy. A agência só importa o boto3 quando SNS_TOPIC_ARN está definido, então rodar sem nuvem não muda nada.

@@ -103,6 +103,7 @@ class Coordenador:
             coord["estado"] = "DECIDIDA"
             estado["registro"].registrar(f"2PC_DECISAO_{coord['decisao']}", estado["relogio"].evento_local(), {"txId": tx_id})
         falhar("coordenador-apos-decidir")
+        estado["nuvem"].publicar_decisao(coord)
 
         with ThreadPoolExecutor(max_workers=len(coord["participantes"])) as pool:
             list(pool.map(lambda p: self._entregar_decisao(tx_id, coord, p), coord["participantes"]))

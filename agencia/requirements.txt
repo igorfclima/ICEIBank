@@ -3,3 +3,4 @@ flask-cors
 pyjwt
 pika
 requests
+boto3
